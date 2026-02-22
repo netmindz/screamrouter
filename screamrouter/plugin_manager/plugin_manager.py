@@ -1,5 +1,5 @@
 """ScreamRouter Plugin Manager"""
-from typing import Any, List  # Added Any for audio_manager_instance
+from typing import Any, List, Set  # Added Any for audio_manager_instance
 
 from fastapi import FastAPI
 
@@ -105,3 +105,49 @@ class PluginManager:
             self._wants_reload = wants_reload
 
         return wants_reload
+
+    def notify_source_activity_changes(self, active_source_tags: Set[str]) -> None:
+        """Notify plugins about changes in their permanent source activity state.
+
+        This method compares the set of currently active source tags against each plugin's
+        tracked active sources, then fires on_source_activated/on_source_deactivated
+        callbacks for any changes.
+
+        Args:
+            active_source_tags: Set of source tags that are currently active (connected
+                               via an enabled route to at least one enabled sink).
+        """
+        for plugin in self.plugin_list:
+            # Get this plugin's permanent source tags
+            plugin_source_tags = {src.tag for src in plugin.permanent_sources if src.tag}
+
+            # Skip plugins with no permanent sources
+            if not plugin_source_tags:
+                continue
+
+            # Compute which of this plugin's sources are now active
+            currently_active = plugin_source_tags & active_source_tags
+
+            # Compute newly activated and deactivated sources
+            newly_activated = currently_active - plugin._active_source_tags
+            newly_deactivated = plugin._active_source_tags - currently_active
+
+            # Fire callbacks for activated sources
+            for tag in newly_activated:
+                try:
+                    logger.info(f"[PluginManager] Source '{tag}' activated for plugin '{plugin.name}'")
+                    plugin.on_source_activated(tag)
+                except Exception as e:
+                    logger.error(f"[PluginManager] Error calling on_source_activated for '{tag}' on plugin '{plugin.name}': {e}")
+
+            # Fire callbacks for deactivated sources
+            for tag in newly_deactivated:
+                try:
+                    logger.info(f"[PluginManager] Source '{tag}' deactivated for plugin '{plugin.name}'")
+                    plugin.on_source_deactivated(tag)
+                except Exception as e:
+                    logger.error(f"[PluginManager] Error calling on_source_deactivated for '{tag}' on plugin '{plugin.name}': {e}")
+
+            # Update plugin's tracked state
+            plugin._active_source_tags = currently_active
+

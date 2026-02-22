@@ -6,8 +6,7 @@ import threading
 import time
 from ctypes import c_bool
 from subprocess import TimeoutExpired
-from typing import Any  # Added Any for audio_manager_instance placeholder
-from typing import List
+from typing import Any, List, Set
 
 from fastapi import FastAPI
 
@@ -75,7 +74,8 @@ class ScreamRouterPlugin(threading.Thread):
         self.tag: str # This is the base tag for the plugin, used to generate source_instance_ids
         self.has_ran: bool = False # Kept for load logic, though sender is gone
         self.wants_reload: bool = False
-        
+        self._active_source_tags: Set[str] = set()  # Tracks which permanent sources are currently active
+
         # Placeholder for the C++ AudioManager instance.
         # This needs to be injected by the PluginManager or a similar mechanism.
         self.audio_manager_instance: Any = None # Use Any for now, ideally should be AudioManager type
@@ -285,6 +285,26 @@ class ScreamRouterPlugin(threading.Thread):
 
     def unload_plugin(self):
         """Empty function to be overridden by plugins"""
+
+    def on_source_activated(self, source_tag: str) -> None:
+        """Called when a permanent source becomes active (connected via an enabled route to at least one sink).
+
+        Override this method in subclasses to handle source activation.
+
+        Args:
+            source_tag: The tag of the source that became active.
+        """
+        pass
+
+    def on_source_deactivated(self, source_tag: str) -> None:
+        """Called when a permanent source becomes inactive (no longer connected via any enabled route).
+
+        Override this method in subclasses to handle source deactivation.
+
+        Args:
+            source_tag: The tag of the source that became inactive.
+        """
+        pass
 
     def run(self):
         """Sets the process name, called by plugins.

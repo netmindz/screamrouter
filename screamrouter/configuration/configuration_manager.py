@@ -2628,6 +2628,34 @@ class ConfigurationManager(threading.Thread):
 
         return added_sinks, removed_sinks, changed_sinks
 
+    def _get_active_source_tags(self) -> Set[str]:
+        """Get the set of source tags that are currently active.
+
+        A source is considered active if it appears in the real_sinks_to_real_sources
+        mapping, meaning it is connected via an enabled route to at least one enabled sink.
+
+        Returns:
+            Set of source tags that are currently active.
+        """
+        active_tags: Set[str] = set()
+        for sources in self.active_configuration.real_sinks_to_real_sources.values():
+            for source in sources:
+                if source.tag:
+                    active_tags.add(source.tag)
+        return active_tags
+
+    def _notify_plugin_source_activity_changes(self) -> None:
+        """Notify plugins about changes in their permanent source activity state.
+
+        This method extracts the currently active source tags from the configuration
+        and passes them to the plugin manager to fire appropriate callbacks.
+        """
+        try:
+            active_source_tags = self._get_active_source_tags()
+            self.plugin_manager.notify_source_activity_changes(active_source_tags)
+        except Exception as e:
+            _logger.error("[Configuration Manager] Error notifying plugins about source activity changes: %s", e)
+
     def __process_configuration(self) -> Tuple[List[SinkDescription],
                                                List[SinkDescription],
                                                List[SinkDescription]]:
@@ -2734,6 +2762,8 @@ class ConfigurationManager(threading.Thread):
                 success = self.cpp_config_applier.apply_state(cpp_desired_state)
                 if success:
                     _logger.info("[Configuration Manager] C++ engine state applied successfully.")
+                    # Notify plugins about source activity changes
+                    self._notify_plugin_source_activity_changes()
                     return True
                 else:
                     _logger.error("[Configuration Manager] C++ AudioEngineConfigApplier reported failure during apply_state.")
@@ -2862,6 +2892,8 @@ class ConfigurationManager(threading.Thread):
                     success = self.cpp_config_applier.apply_state(cpp_desired_state)
                     if success:
                         _logger.info("[Configuration Manager] Temporary configuration applied successfully to C++ engine")
+                        # Notify plugins about source activity changes
+                        self._notify_plugin_source_activity_changes()
                     else:
                         _logger.error("[Configuration Manager] Failed to apply temporary configuration to C++ engine")
                 except Exception as e:
