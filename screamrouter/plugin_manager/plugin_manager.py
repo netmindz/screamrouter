@@ -9,6 +9,8 @@ from screamrouter.plugins.play_url_multiple import PluginPlayURLMultiple
 from screamrouter.screamrouter_logger.screamrouter_logger import get_logger
 from screamrouter.screamrouter_types.annotations import SinkNameType
 from screamrouter.screamrouter_types.configuration import SourceDescription
+from screamrouter.plugins.hdhomerun_plugin import PluginHDHomeRun
+
 
 # Attempt to import the C++ audio engine; this might fail if not compiled/installed
 try:
@@ -39,6 +41,7 @@ class PluginManager:
         self.plugin_list: List[ScreamRouterPlugin] = []
         self.register_plugin(PluginPlayURL())
         self.register_plugin(PluginPlayURLMultiple())
+        self.register_plugin(PluginHDHomeRun())
         self._wants_reload: bool = False
 
     def register_plugin(self, plugin: ScreamRouterPlugin):
